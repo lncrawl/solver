@@ -1,0 +1,33 @@
+services:
+  solver:
+    # Published on every version tag.
+    # For a local build run `docker compose up -d --build`
+    image: ghcr.io/lncrawl/solver:latest
+    build:
+      context: .
+      # Until lncrawl-scraper 1.18 is on PyPI. Delete with [tool.uv.sources] in pyproject.toml.
+      additional_contexts:
+        scraper: ../scraper
+    ports:
+      # Both on this machine only. The API opens any public page for whoever can reach
+      # it, and the window is a browser that whoever can reach it may use. Publish them
+      # wider only with SOLVER_API_TOKEN and SOLVER_VNC_PASSWORD set.
+      - "127.0.0.1:8191:8191"
+      - "127.0.0.1:6080:6080"
+    environment:
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      # Where the address this container leaves by is. A browser whose clock is in
+      # another zone than its address passes fewer checks.
+      - TZ=${TZ:-UTC}
+      # Bearer token every command must carry; unset leaves the API open.
+      - SOLVER_API_TOKEN=${SOLVER_API_TOKEN:-}
+      # 1 puts a window at http://127.0.0.1:6080 for a check that the hidden browser
+      # did not pass. Only worth it when somebody is going to look.
+      - SOLVER_WINDOW=${SOLVER_WINDOW:-0}
+      # Asked for at the window when set. VNC reads the first 8 characters only.
+      - SOLVER_VNC_PASSWORD=${SOLVER_VNC_PASSWORD:-}
+      # Press the box of a check that waits for a click. 0 leaves it alone.
+      - SOLVER_TICK=${SOLVER_TICK:-1}
+      # How many browsers run at once. Each takes about half a gigabyte.
+      - SOLVER_BROWSERS=${SOLVER_BROWSERS:-1}
+    restart: unless-stopped

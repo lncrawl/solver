@@ -1,0 +1,14 @@
+.git
+.github
+.venv
+.ruff_cache
+.mypy_cache
+.pytest_cache
+__pycache__
+*.py[cod]
+tests/
+compose.yml
+.env
+.env.*
+AGENTS.md
+CHANGELOG.md

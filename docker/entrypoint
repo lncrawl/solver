@@ -1,0 +1,36 @@
+#!/bin/sh
+# Starts the service, and before it the window for a person when that was asked for.
+set -eu
+
+if [ "${SOLVER_WINDOW:-0}" = "1" ]; then
+    # A display that no screen is attached to, and a page that shows it in a browser:
+    #   Xvfb      the display
+    #   openbox   gives the window a frame, so that it can be moved and made larger
+    #   x11vnc    serves the display, to this container only
+    #   noVNC     the page on port 6080, which speaks to x11vnc through websockify
+    export DISPLAY=:99
+    # A window is opened only after the hidden browser failed, unless told otherwise.
+    export SOLVER_BROWSER="${SOLVER_BROWSER:-auto}"
+
+    rm -f /tmp/.X99-lock
+    Xvfb "$DISPLAY" -screen 0 "${SOLVER_SCREEN:-1366x768x24}" -nolisten tcp &
+    tries=0
+    until [ -e /tmp/.X11-unix/X99 ] || [ "$tries" -ge 50 ]; do
+        sleep 0.1
+        tries=$((tries + 1))
+    done
+    openbox >/dev/null 2>&1 &
+
+    if [ -n "${SOLVER_VNC_PASSWORD:-}" ]; then
+        x11vnc -storepasswd "$SOLVER_VNC_PASSWORD" "$HOME/.vncpass" >/dev/null 2>&1
+        set -- -rfbauth "$HOME/.vncpass"
+    else
+        set -- -nopw
+    fi
+    x11vnc -display "$DISPLAY" -forever -shared -localhost -rfbport 5900 -quiet -bg \
+        -o /tmp/x11vnc.log "$@" >/dev/null
+    websockify --web /usr/share/novnc 6080 localhost:5900 >/dev/null 2>&1 &
+    echo "solver: the window is at port 6080"
+fi
+
+exec uvicorn solver.main:app --host "${HOST:-0.0.0.0}" --port "${PORT:-8191}"

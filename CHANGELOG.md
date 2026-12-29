@@ -1,0 +1,18 @@
+# Changelog
+
+All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- **A service that passes the check of a site for another program.** It is asked over HTTP in FlareSolverr's interface, `POST /v1` with `request.get`, and answers with the cookies and the User-Agent the pass is bound to, or with the page.
+- **The box of a check that waits for a click is pressed.** `SOLVER_TICK=0` leaves it alone.
+- **A window for a person, in the image.** With `SOLVER_WINDOW=1` a check that the hidden browser did not pass is opened in a window, shown as a web page on port 6080, and whoever clicks through it there finishes the request.
+- **Chrome in the image draws WebGL with Mesa.** A container has no graphics card, and without WebGL three sites sent the browser back to the box after every press. With Mesa's renderer the same image passed all three.
+- **The proxy of a request is the address the browser leaves by**, so a pass is earned at the address that will use it.
+- **Sessions keep a browser profile between calls**, with `sessions.create`, `sessions.list` and `sessions.destroy`.
+- `waitFor` in a request names a CSS selector that has to be on the page before it is returned.
+- A failure says `pending` when the check was still up at the end, and `solution.passed` says that the browser had the site's own page open.
+- An address on the service's own machine or network is refused, unless `SOLVER_ALLOW_PRIVATE=1`.
+- `SOLVER_API_TOKEN` asks every command for a bearer token.

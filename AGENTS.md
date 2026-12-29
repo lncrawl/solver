@@ -1,0 +1,113 @@
+# AGENTS.md
+
+Guidance for AI agents working in this repository.
+
+## What this project is
+
+A service in front of a browser, and a Docker image of it. Another program asks it over HTTP to open a page
+that is behind a check, such as Cloudflare's, and gets back the cookies and the User-Agent
+that the pass is bound to, or the page itself. It is consumed by
+[lightnovel-crawler](https://github.com/lncrawl/lightnovel-crawler) through
+`scraper.FlareSolverrSolver` (local checkouts: `../lncrawl`, `../scraper`).
+
+The browser work is not here. It is in [lncrawl-scraper](https://github.com/lncrawl/scraper),
+whose `CdpSolver` drives Chrome, waits out a check, presses its box and opens a window for a
+person. This repository is the door in front of that: the HTTP interface, the queue for
+the browsers, the sessions, and the image.
+
+## Key decisions (agreed with the owner)
+
+1. **Built in-house, no paid solving service.** Nothing here calls one.
+2. **FlareSolverr's interface.** `POST /v1` with `cmd`, answered in its shape, so a
+   client written for FlareSolverr or Byparr works unchanged. What this service adds is
+   added as extra fields that such a client ignores: `waitFor`, `pending`,
+   `solution.passed`, and `interactive` and `tick` on the front page.
+3. **Scope: solve and render through the caller's proxy, and a window for a person.**
+   No exit of its own, no picture captchas, no forms (`request.post`).
+4. **A new repository and image**, `ghcr.io/lncrawl/solver`.
+
+## What is known to work, and what is not
+
+Measured from one VPN address, against three sites that show the box to tick:
+
+- **The image passes**, hidden on all three and in the window on one, and so does the
+  service run on a Windows desktop.
+- **It passes because Mesa draws its WebGL.** Without WebGL, which is how Chrome starts in a
+  container, nothing passed: not the hidden browser, not a driven window, and not a plain
+  window clicked through the display as a person clicks. After each press the site showed
+  "Verifying" and then a new box. `docker/chrome` has the two flags, and neither works
+  without the other, nor without `libegl1` and `libgles2` in the image.
+- Ruled out as the cause, each by a run: the time zone, a declared mouse, more fonts,
+  SwiftShader (`--enable-unsafe-swiftshader`), hidden against a window, an attached
+  debugger, the kind of click, and the connection being made by Windows for a browser that
+  says Linux, as Docker Desktop does it.
+- **A cookie's name is not a pass.** While the site sends the box back it stores
+  `cf_clearance` again each round, with `cf_chl_rc_ni` beside it, and answers the next
+  request with `cf-mitigated: challenge`. An early conclusion in this repository was wrong
+  for going by the name. Believe `solution.passed`, the title of a rendered page, or a
+  picture.
+
+To try a change to the browser of the image, run the solve with the service's own judge and
+read `passed`, on the same site with and without the change.
+
+## Repo layout
+
+- `solver/config.py`: `Settings`, read once from the environment.
+- `solver/schemas.py`: what a request may say, in the interface's own field names.
+- `solver/service.py`: the commands. The queue for browsers, sessions, which addresses
+  may be opened, and how a result becomes an answer. No HTTP in it.
+- `solver/app.py`: the FastAPI front. The token, the error shape, and the watch on a
+  caller that went away.
+- `solver/main.py`: `uvicorn solver.main:app`.
+- `docker/chrome`: the browser as the service starts it, with the flags a container needs.
+- `docker/entrypoint`: starts the display and its viewer when asked, then the service.
+- `tests/helpers.py`: `FakeSolver`, a solver without a browser. `tests/test_client.py`
+  runs the service on a socket and asks it with the scraper's own client.
+
+## Commands
+
+```bash
+uv sync                 # install
+uv run poe check        # lint, type check, tests
+uv run poe start        # the service on 127.0.0.1:8191, with the Chrome of this machine
+docker compose up -d --build
+```
+
+No test starts a browser. A change to how a check is passed belongs in `../scraper`, and
+is tried there.
+
+## Conventions
+
+- Python 3.11 and later. Full type annotations, `mypy --strict`.
+- Ruff, line length 88. Run `uv run poe check` before a change is done.
+- Comments say why. A module's docstring says what the module decides.
+- `CHANGELOG.md` gets one line for each change, under `## [Unreleased]`, with a bold
+  first sentence for a change somebody would look for.
+- `README.md` lists every setting and every field of the interface. Change it with the code.
+- Text for people has no em-dashes.
+
+## What must stay true
+
+1. **A field of FlareSolverr keeps its meaning.** New behaviour gets a new field.
+2. **A request field that cannot be honoured is refused, when leaving it out would give a
+   wrong page** (`cookies`). One that only tunes (`disableMedia`) is ignored.
+3. **The proxy of a request is used exactly.** A pass earned at another address is dead
+   where it is replayed. A proxy the browser cannot use is an error, never a direct visit.
+4. **The name of a session never becomes a path.**
+5. **An address that is not public is refused** before a browser starts, and a page that
+   ended on one is not handed back, unless `SOLVER_ALLOW_PRIVATE` is set.
+6. **A failure tells the caller a sentence.** Never a trace, and never a proxy's login.
+7. **The window is off unless asked for.** With it on, every check that the hidden browser
+   fails waits minutes for a person.
+8. **The image runs the browser a visitor would run**: Google Chrome where Google publishes
+   one, with fonts. Do not swap it for a smaller Chromium to save space.
+9. **Workflows name actions by version tag**, not by commit hash.
+10. **Chrome in the image has WebGL from Mesa.** The two flags in `docker/chrome` and the
+    three packages in the `Dockerfile` belong together. Without any one of them the image
+    still starts and answers, and passes no check that shows a box.
+
+## Git
+
+Never run `git commit` or `git push`. When the work is done, stop and draft a commit
+message: a plain imperative subject without a type prefix, and body bullets for a change
+that is not trivial. No `Co-Authored-By` line.
