@@ -4,7 +4,7 @@ requires = ["hatchling"]
 
 [project]
 name = "lncrawl-solver"
-version = "0.1.0"
+version = "0.1.1"
 description = "A browser that passes the check of a site for another program, asked over HTTP in FlareSolverr's interface"
 readme = "README.md"
 requires-python = ">=3.11.5"
