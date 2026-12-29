@@ -68,6 +68,8 @@ docker compose up -d
 
 Set `TZ` to the time zone of the address the container leaves by.
 
+The image is tagged `latest` and `X.Y.Z` for a release, and `edge` for main as it is now.
+
 Without Docker, on a computer with Chrome, from a checkout:
 
 ```bash

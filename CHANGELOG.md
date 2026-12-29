@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **An `edge` image follows main.** `ghcr.io/lncrawl/solver:edge` is built on every push that changes the image, and `latest` moves only with a release.
+- A release has a page on GitHub with what changed in it.
+
 ## [0.1.0] - 2026-12-29
 
 ### Added

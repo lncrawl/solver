@@ -10,6 +10,11 @@ on:
         description: docker/metadata-action tag rules, one per line.
         required: true
         type: string
+      ref:
+        description: Commit to build. Defaults to whatever started the calling workflow.
+        required: false
+        type: string
+        default: ''
 
 env:
   IMAGE: ghcr.io/lncrawl/solver
@@ -36,6 +41,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4

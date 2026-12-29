@@ -31,7 +31,7 @@ notes=$(awk -v pattern="$pattern" '
 ' "$changelog")
 
 if [ -z "$(printf '%s' "$notes" | tr -d '[:space:]')" ]; then
-	echo "CHANGELOG.md has no '## [$version]' section. Move [Unreleased] into one first." >&2
+	echo "CHANGELOG.md has nothing under '## [$version]'. Write what changed there first." >&2
 	exit 1
 fi
 

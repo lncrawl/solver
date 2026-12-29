@@ -1,19 +1,29 @@
 name: Release
 
-# A release is a deliberate act, entered either way:
+# A release is a deliberate act: run this workflow from main and say which part
+# of the version it raises.
 #
-#   git tag v0.2.0 && git push origin v0.2.0
-#   gh workflow run release.yml -f version=0.2.0
+#   gh workflow run release.yml -f bump=patch
 #
-# Both land in the same jobs. The dispatch route creates the tag itself, and only
-# after the image has been published, so a failed build leaves nothing to clean up.
+# The run works out the number, writes it into pyproject.toml, dates the
+# [Unreleased] section of CHANGELOG.md, and commits both to main once the tests
+# have passed. The tag is made last, after the image is published.
+#
+# Pushing a tag by hand still releases the commit it points at, as it is. That
+# is the way out when a run stopped after its commit: `git tag v0.2.0 <commit>`
+# and push it.
 on:
   workflow_dispatch:
     inputs:
-      version:
-        description: 'Version to release, without the leading v (e.g. 0.2.0)'
+      bump:
+        description: Which part of the version this release raises
         required: true
-        type: string
+        type: choice
+        default: patch
+        options:
+          - patch
+          - minor
+          - major
   push:
     tags: ['v*']
 
@@ -21,7 +31,7 @@ concurrency:
   group: release
   cancel-in-progress: false
 
-# What a job gets unless it asks for more. The two that publish ask below.
+# What a job gets unless it asks for more. The three that write ask below.
 permissions:
   contents: read
 
@@ -44,64 +54,135 @@ jobs:
       - name: Work out the version
         id: parse
         env:
-          # A tag push carries it in the ref, a dispatch carries it as an input.
+          # A dispatch says which part to raise, a tag push carries the version.
+          BUMP: ${{ inputs.bump }}
           REF_NAME: ${{ github.ref_name }}
-          INPUT_VERSION: ${{ inputs.version }}
-        run: |
-          set -euo pipefail
-          ./.github/version-parts.sh "${INPUT_VERSION:-$REF_NAME}" >> "$GITHUB_OUTPUT"
-
-      # The version the service reports is the one the package was installed
-      # under, so the image would answer with whatever pyproject.toml says.
-      - name: Check it is the version in pyproject.toml
-        env:
-          VERSION: ${{ steps.parse.outputs.version }}
         run: |
           set -euo pipefail
           declared=$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml | head -n 1)
-          if [ "$declared" != "$VERSION" ]; then
-            echo "::error::Releasing $VERSION, but pyproject.toml says '$declared'. Bump the version and commit it first."
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            version=$(./.github/next-version.sh "$declared" "$BUMP")
+          else
+            version="$REF_NAME"
+          fi
+          ./.github/version-parts.sh "$version" >> "$GITHUB_OUTPUT"
+          echo "declared=$declared" >> "$GITHUB_OUTPUT"
+          echo "pyproject.toml says $declared, releasing ${version#v}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # The commit this run makes goes to main, and the number is counted up
+      # from what main says.
+      - name: Check the run is on main
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::A release is run from main, and this is $GITHUB_REF."
             exit 1
           fi
 
-      # `X.Y.Z` is the one image tag that promises the same build every time.
-      # A dispatch for a version that was already tagged somewhere else would
-      # build this commit and publish it under that name.
-      - name: Check the tag is not taken by another commit
+      # Counting up from a version that never got its tag would skip it. That
+      # is what main looks like when an earlier run stopped after its commit.
+      - name: Check the version on main was released
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          DECLARED: ${{ steps.parse.outputs.declared }}
+        run: |
+          set -euo pipefail
+          if [ -z "$(git ls-remote --tags origin "refs/tags/v$DECLARED")" ]; then
+            echo "::error::pyproject.toml says $DECLARED, and there is no tag v$DECLARED. Release that commit first, by pushing the tag."
+            exit 1
+          fi
+
+      - name: Check the tag is free
+        if: github.event_name == 'workflow_dispatch'
         env:
           VERSION: ${{ steps.parse.outputs.version }}
         run: |
           set -euo pipefail
-          building=$(git rev-parse HEAD)
-          # For an annotated tag the second line is the commit it points at.
-          existing=$(git ls-remote --tags origin "refs/tags/v$VERSION" "refs/tags/v$VERSION^{}" | tail -n 1 | cut -f 1)
-          if [ -n "$existing" ] && [ "$existing" != "$building" ]; then
-            echo "::error::Tag v$VERSION already exists at $existing, and this run is building $building."
+          if [ -n "$(git ls-remote --tags origin "refs/tags/v$VERSION")" ]; then
+            echo "::error::Tag v$VERSION already exists."
             exit 1
           fi
 
       # Before the builds, not after: a version with nothing written about it
-      # should fail in seconds.
+      # should fail in seconds. A dispatch finds its notes under [Unreleased],
+      # which a later job gives the version and the date.
       - name: Check the release notes exist
         env:
-          VERSION: ${{ steps.parse.outputs.version }}
+          SECTION: ${{ github.event_name == 'workflow_dispatch' && 'Unreleased' || steps.parse.outputs.version }}
         run: |
           set -eu
-          ./.github/release-notes.sh "$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
+          ./.github/release-notes.sh "$SECTION" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # The version the service reports is the one the package was installed
+      # under, so the image would answer with whatever pyproject.toml says.
+      - name: Check a pushed tag is the version in pyproject.toml
+        if: github.event_name == 'push'
+        env:
+          VERSION: ${{ steps.parse.outputs.version }}
+          DECLARED: ${{ steps.parse.outputs.declared }}
+        run: |
+          if [ "$DECLARED" != "$VERSION" ]; then
+            echo "::error::The tag says $VERSION, but pyproject.toml says '$DECLARED'."
+            exit 1
+          fi
 
   test:
     name: Test
     needs: prepare
     uses: ./.github/workflows/ci.yml
 
+  # Only now does anything change, and only on a dispatch. If main has moved
+  # since the run began, the push is refused and nothing is published.
+  bump:
+    name: Commit the version
+    if: github.event_name == 'workflow_dispatch'
+    needs: [prepare, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      sha: ${{ steps.commit.outputs.commit_long_sha }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # setup-uv stopped publishing floating major tags after v7, so the exact one.
+      - uses: astral-sh/setup-uv@v8.3.2
+
+      - name: Set the version in pyproject.toml
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: uv version "$VERSION"
+
+      - name: Date the section in CHANGELOG.md
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          sed -i "0,/^## \[Unreleased\]/s//## [$VERSION] - $(date -u +%F)/" CHANGELOG.md
+          ./.github/release-notes.sh "$VERSION" > /dev/null
+
+      # Pushed with the token of this run, which starts no other workflow: the
+      # tests have run above, and the image of this commit is built below.
+      - name: Commit and push
+        id: commit
+        uses: EndBug/add-and-commit@v10
+        with:
+          add: pyproject.toml uv.lock CHANGELOG.md
+          message: Bump version to v${{ needs.prepare.outputs.version }}
+
   image:
     name: Image
-    needs: [prepare, test]
+    needs: [prepare, test, bump]
+    # A tag push skips the commit, and a skipped job would skip this one too.
+    if: ${{ !cancelled() && needs.test.result == 'success' && (needs.bump.result == 'success' || needs.bump.result == 'skipped') }}
     uses: ./.github/workflows/build-image.yml
     permissions:
       contents: read
       packages: write
     with:
+      # The commit with the new version in it. Empty on a tag push, which
+      # builds the commit the tag points at.
+      ref: ${{ needs.bump.outputs.sha }}
       # The image tags have no leading v, as the first one was published.
       #
       # A prerelease publishes its exact version and nothing else. And there is
@@ -115,12 +196,17 @@ jobs:
 
   publish:
     name: GitHub release
-    needs: [prepare, image]
+    needs: [prepare, bump, image]
+    if: ${{ !cancelled() && needs.image.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      TARGET: ${{ needs.bump.outputs.sha || github.sha }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TARGET }}
 
       - name: Create the GitHub release
         env:
@@ -139,7 +225,7 @@ jobs:
           # For a dispatch run the tag does not exist yet, so this creates it at
           # the commit that was built. For a tag push it already points there.
           # If the release itself already exists, a re-run updates its notes.
-          gh release create "v$VERSION" "${args[@]}" --target "$GITHUB_SHA" \
+          gh release create "v$VERSION" "${args[@]}" --target "$TARGET" \
             || gh release edit "v$VERSION" "${args[@]}"
 
           echo "Released v$VERSION" >> "$GITHUB_STEP_SUMMARY"

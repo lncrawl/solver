@@ -119,12 +119,14 @@ is tried there.
   minutes under emulation, then one manifest over both.
 - `publish-edge.yml`: a push to main that changes the image publishes `edge` and `sha-...`.
   `latest` does not move.
-- `release.yml`: checks the version, runs CI, publishes `X.Y.Z`, `X.Y` and `latest`, and
-  makes the GitHub release from the section of `CHANGELOG.md`.
+- `release.yml`: asked for as `patch`, `minor` or `major`. It works out the number, runs CI,
+  commits the version and the dated changelog to main, publishes `X.Y.Z`, `X.Y` and
+  `latest`, and makes the GitHub release and its tag from the section of `CHANGELOG.md`.
 
-A release: date the section in `CHANGELOG.md`, set the same version in `pyproject.toml`
-(`uv version X.Y.Z`), push that to main, then `gh workflow run release.yml -f version=X.Y.Z`.
-The run makes the tag after the image is published.
+A release: with the changes written under `## [Unreleased]` and pushed, run
+`gh workflow run release.yml -f bump=patch`, or pick the part in the Actions tab. Nobody
+types a version. If a run stops after its commit, push the tag for that commit by hand and
+the same workflow releases it as it is.
 
 ## Git
 
