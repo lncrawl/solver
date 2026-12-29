@@ -110,6 +110,22 @@ is tried there.
     three packages in the `Dockerfile` belong together. Without any one of them the image
     still starts and answers, and passes no check that shows a box.
 
+## Workflows and releasing
+
+- `ci.yml`: the checks and unit tests on every Python, and the image as it is built: that
+  Chrome in it draws WebGL, and that the service starts and answers.
+- `build-image.yml`: how the image is built, called by the two below. One job for each
+  architecture on a runner of that architecture, since the arm64 half took most of seven
+  minutes under emulation, then one manifest over both.
+- `publish-edge.yml`: a push to main that changes the image publishes `edge` and `sha-...`.
+  `latest` does not move.
+- `release.yml`: checks the version, runs CI, publishes `X.Y.Z`, `X.Y` and `latest`, and
+  makes the GitHub release from the section of `CHANGELOG.md`.
+
+A release: date the section in `CHANGELOG.md`, set the same version in `pyproject.toml`
+(`uv version X.Y.Z`), push that to main, then `gh workflow run release.yml -f version=X.Y.Z`.
+The run makes the tag after the image is published.
+
 ## Git
 
 Never run `git commit` or `git push`. When the work is done, stop and draft a commit

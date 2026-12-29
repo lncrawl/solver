@@ -1,19 +1,29 @@
 name: CI
 
+# Everything that has to pass before code is trusted: the checks and unit tests on
+# every Python the package says it runs on, and the image as it is really built.
+# The release calls this same workflow on the commit it is about to publish.
 on:
-  workflow_call:
   workflow_dispatch:
-  pull_request:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_call:
 
+# A newer push to the same ref makes an in-flight run pointless. The workflow
+# name is part of the group because a called workflow shares its caller's ref:
+# without it, a push to main would cancel the tests of a release in progress.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
-  test:
-    name: Test (Python ${{ matrix.python-version }})
+  checks:
+    name: Checks and unit tests (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -22,6 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # setup-uv stopped publishing floating major tags after v7, so the exact one.
       - uses: astral-sh/setup-uv@v8.3.2
         with:
           enable-cache: true
@@ -38,3 +49,72 @@ jobs:
 
       - name: Test
         run: uv run poe test
+
+  image:
+    name: Image
+    runs-on: ubuntu-latest
+    env:
+      # The name compose.yml uses, so the service started below is this build.
+      IMAGE: ghcr.io/lncrawl/solver:latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # In seconds, before the build.
+      - name: Check the Compose file
+        run: docker compose -f compose.yml config --quiet
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      # Built here and not by Compose so the browser layers come from the cache
+      # the published builds keep warm. Read-only on purpose: every pull request
+      # writing its own copy of the cache would evict the one main relies on.
+      - name: Build the image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: ${{ env.IMAGE }}
+          cache-from: type=gha,scope=linux/amd64
+
+      - name: Report the browser under test
+        run: |
+          docker run --rm --entrypoint solver-chrome "$IMAGE" --version \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # No unit test tells this. Without the flags in docker/chrome or the Mesa
+      # packages in the Dockerfile the image still starts and answers, and is
+      # sent back to the box of a check that shows one. Asked of Chrome itself,
+      # on a page that needs no network.
+      - name: Chrome in the image draws WebGL
+        run: |
+          set -euo pipefail
+          page="data:text/html,<script>document.title=document.createElement('canvas').getContext('webgl')?'webgl-yes':'webgl-no'</script>"
+          dom=$(docker run --rm --entrypoint solver-chrome "$IMAGE" --headless=new --dump-dom "$page" 2>/dev/null)
+          if ! printf '%s' "$dom" | grep -q '<title>webgl-yes</title>'; then
+            echo "::error::Chrome in the image has no WebGL. See docker/chrome and the Mesa packages in the Dockerfile."
+            exit 1
+          fi
+          echo "Chrome in the image has WebGL."
+
+      - name: Start the service
+        run: docker compose up -d --no-build
+
+      - name: Wait for the service
+        run: |
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8191/health >/dev/null 2>&1; then
+              echo "The service is ready."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::The service did not become ready in time."
+          exit 1
+
+      - name: Ask its front page
+        run: curl -fsS http://127.0.0.1:8191/ | tee /dev/stderr | grep -q 'Solver is ready'
+
+      - name: Service logs
+        if: failure()
+        run: docker compose logs

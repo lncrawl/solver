@@ -1,0 +1,33 @@
+name: Publish edge
+
+# Every code push to main is published, but it is not a release: `edge` moves and
+# `latest` does not. A push that was also the release would let a README fix
+# replace the image most people pull, and so would anything half-finished.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    # None of these reach the image, so they are not worth two builds.
+    paths-ignore:
+      - '**.md'
+      - 'tests/**'
+      - '.claude/**'
+      - 'LICENSE'
+
+concurrency:
+  group: edge
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  edge:
+    uses: ./.github/workflows/build-image.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      tag-spec: |
+        type=raw,value=edge
+        type=sha,prefix=sha-,format=short

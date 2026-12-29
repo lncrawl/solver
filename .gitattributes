@@ -1,3 +1,4 @@
 # Run inside a Linux image. A carriage return in the first line and neither one starts.
 docker/chrome text eol=lf
 docker/entrypoint text eol=lf
+.github/*.sh text eol=lf
