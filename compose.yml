@@ -5,9 +5,6 @@ services:
     image: ghcr.io/lncrawl/solver:latest
     build:
       context: .
-      # Until lncrawl-scraper 1.18 is on PyPI. Delete with [tool.uv.sources] in pyproject.toml.
-      additional_contexts:
-        scraper: ../scraper
     ports:
       # Both on this machine only. The API opens any public page for whoever can reach
       # it, and the window is a browser that whoever can reach it may use. Publish them

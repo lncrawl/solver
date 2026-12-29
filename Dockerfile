@@ -2,12 +2,6 @@ FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim AS builder
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
 WORKDIR /app
 
-# Until lncrawl-scraper 1.18 is on PyPI: the checkout beside this one, which the build is
-# given as the context `scraper`. Delete these two lines with [tool.uv.sources] in
-# pyproject.toml. Only what a wheel is built from, and nothing else of that folder.
-COPY --from=scraper pyproject.toml README.md LICENSE /scraper/
-COPY --from=scraper src /scraper/src
-
 # Dependency layer: cached until pyproject/lock change.
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \

@@ -748,8 +748,8 @@ wheels = [
 
 [[package]]
 name = "lncrawl-scraper"
-version = "1.17.0"
-source = { editable = "../scraper" }
+version = "1.18.0"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "beautifulsoup4" },
     { name = "curl-cffi" },
@@ -757,36 +757,10 @@ dependencies = [
     { name = "requests", extra = ["socks"] },
     { name = "soupsieve" },
 ]
-
-[package.metadata]
-requires-dist = [
-    { name = "beautifulsoup4", specifier = ">=4.14.3" },
-    { name = "cryptography", marker = "extra == 'botauth'", specifier = ">=44.0" },
-    { name = "curl-cffi", specifier = ">=0.17.1" },
-    { name = "lncrawl-scraper", extras = ["cdp", "botauth", "image"], marker = "extra == 'all'" },
-    { name = "lxml", specifier = ">=6.0.0" },
-    { name = "pillow", marker = "extra == 'image'", specifier = ">=10.0" },
-    { name = "requests", extras = ["socks"], specifier = ">=2.28" },
-    { name = "soupsieve", specifier = ">=4.0.0" },
-    { name = "websockets", marker = "extra == 'cdp'", specifier = ">=13" },
+sdist = { url = "https://files.pythonhosted.org/packages/91/8e/af1b4a39a33293d4a8cfce751a9650c5c8e8ab6fc78eca19e561e3bfcd4d/lncrawl_scraper-1.18.0.tar.gz", hash = "sha256:4343331e0a4cb8c145a1b3e08e12512b84604a6a96abab8d29e877e4f1a9bbbf", size = 1461986, upload-time = "2026-12-29T18:46:55.432Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/9b/99/360c4d52a32d84089348cf0225de13142da91219a3580c9e47b6ae41ac35/lncrawl_scraper-1.18.0-py3-none-any.whl", hash = "sha256:14bcda06ce7d482f65b3ac1241cbc85f9952c87db24686c1a9eb3886bfdfe475", size = 230275, upload-time = "2026-12-29T18:46:53.999Z" },
 ]
-provides-extras = ["cdp", "botauth", "image", "all"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "cryptography", specifier = ">=47.0.0" },
-    { name = "curl-cffi", specifier = ">=0.7" },
-    { name = "lxml-stubs", specifier = ">=0.5.1" },
-    { name = "pillow", specifier = ">=11.3.0" },
-    { name = "poethepoet", specifier = ">=0.37.0" },
-    { name = "pyright", specifier = ">=1.1" },
-    { name = "pytest", specifier = ">=8.4.2" },
-    { name = "pytest-cov", specifier = ">=6.3.0" },
-    { name = "responses", specifier = ">=0.25" },
-    { name = "ruff", specifier = ">=0.15.16" },
-    { name = "websockets", specifier = ">=13" },
-]
-docs = [{ name = "mkdocs-material", specifier = ">=9.7.0" }]
 
 [[package]]
 name = "lncrawl-solver"
@@ -813,7 +787,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
-    { name = "lncrawl-scraper", editable = "../scraper" },
+    { name = "lncrawl-scraper", specifier = ">=1.18.0" },
     { name = "pydantic", specifier = ">=2.7" },
     { name = "uvicorn", specifier = ">=0.30" },
 ]

@@ -47,6 +47,10 @@ Measured from one VPN address, against three sites that show the box to tick:
   for going by the name. Believe `solution.passed`, the title of a rendered page, or a
   picture.
 
+- **The address decides how much of this is asked.** From a home address the same three
+  sites let the image in within 10 to 12 seconds, only one of them showed the box, and a
+  container without Mesa passed as well. Say which address a measurement was made from.
+
 To try a change to the browser of the image, run the solve with the service's own judge and
 read `passed`, on the same site with and without the change.
 

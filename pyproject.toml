@@ -47,11 +47,6 @@ dev = [
   "types-requests",
 ]
 
-# The checkout beside this one, until lncrawl-scraper 1.18 is on PyPI. Delete this table
-# then, and with it the two lines in the Dockerfile and the one in compose.yml that say so.
-[tool.uv.sources]
-lncrawl-scraper = { path = "../scraper", editable = true }
-
 [tool.poe.tasks]
 lint = [{ cmd = "ruff check . --fix" }, { cmd = "ruff format ." }]
 lint-check = [{ cmd = "ruff check ." }, { cmd = "ruff format --check ." }]

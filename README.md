@@ -45,9 +45,14 @@ mouse, more fonts, the connection being made by a Linux network stack, and Swift
 is Chrome's own software renderer. With WebGL drawn by Mesa it passed, with nothing else
 changed. `docker/chrome` has the two flags and the `Dockerfile` the packages.
 
+**From a home address the same three sites asked less.** The image passed on all three in 10
+to 12 seconds, and only one of them showed the box. Lightnovel Crawler read the same novel
+through it. A container without Mesa passed there as well, so how WebGL is drawn counted only
+where the site already doubted the address.
+
 The click in the window was made at the display of the container, not through the viewer
-page. This is one address and three sites. A site can ask more tomorrow, and from another
-address it may ask less or refuse outright.
+page. This is two addresses and three sites. A site can ask more tomorrow, and from another
+address it may refuse outright.
 
 ## Run it
 
