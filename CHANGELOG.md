@@ -11,6 +11,7 @@ All notable changes to this project are documented here. The format is based on 
 ### Changed
 
 - **With `SOLVER_WINDOW=1` the window opens after ten seconds at such a check**, not 45. It closes by itself after the check of any product, not only Cloudflare's and that of Anubis.
+- **Built on `lncrawl-scraper` 1.20.0.** It knows the check of Visit Blocker, and reads a `503` that carries the check of another product as a check. When a `waitFor` never appears, the message says what the page did hold.
 
 ## [0.1.1] - 2026-12-29
 
