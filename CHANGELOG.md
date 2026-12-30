@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format is based on 
 
 - **With `SOLVER_WINDOW=1` no window opens where nobody has anything to answer**: too many requests, a blocked address, or a site that is down.
 - `pending` on a page goes by what the scraper says, and no longer by the words of its error.
+- **Built on `lncrawl-scraper` 1.21.0.** It tells a refusal from a check in the browser, and knows Cloudflare's block page there. When a `waitFor` never appears on a page that came with an error, the message has its status.
 
 ## [0.2.0] - 2026-12-30
 
