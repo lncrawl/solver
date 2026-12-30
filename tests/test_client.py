@@ -15,7 +15,15 @@ from pathlib import Path
 import pytest
 import uvicorn
 from helpers import SITE, USER_AGENT, FakeSolver, service_with
-from scraper import FlareSolverrSolver, RenderedPage, RenderError, SolveResult
+from scraper import (
+    Action,
+    Diagnosis,
+    FlareSolverrSolver,
+    Layer,
+    RenderedPage,
+    RenderError,
+    SolveResult,
+)
 from scraper.browser import SolveError, StillUp
 
 from solver.app import create_app
@@ -144,12 +152,33 @@ def test_a_page_arrives_with_the_pass_of_the_same_visit(
 def test_a_page_still_behind_its_check_is_a_render_error(
     endpoint: str, fake: FakeSolver
 ) -> None:
-    fake.error = RenderError(
-        f"{SITE} did not render after 60s: it was still a challenge"
-    )
+    fake.error = StillUp().error(SITE, 60)
 
-    with pytest.raises(RenderError, match="still a challenge"):
+    with pytest.raises(RenderError, match="still a challenge") as raised:
         FlareSolverrSolver(endpoint, token="s3cret").render(SITE)
+
+    assert raised.value.pending
+    assert raised.value.refusal is None
+
+
+def test_a_refusal_of_the_site_arrives_as_the_browser_met_it(
+    endpoint: str, fake: FakeSolver
+) -> None:
+    client = FlareSolverrSolver(endpoint, token="s3cret")
+    met = Diagnosis(Action.BACKOFF, Layer.BEHAVIOURAL, "rate limited")
+    fake.result = SolveResult({}, USER_AGENT, refusal=met)
+
+    result = client.solve(SITE)
+
+    assert not result.cleared
+    assert result.refusal == met
+
+    for pending in (False, True):
+        fake.error = RenderError("no page", pending=pending, refusal=met)
+        with pytest.raises(RenderError) as raised:
+            client.render(SITE, wait_for="div.chapter")
+        assert raised.value.pending is pending
+        assert raised.value.refusal == met
 
 
 def test_the_client_learns_from_the_service_whether_a_person_can_help(

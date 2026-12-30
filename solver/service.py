@@ -21,11 +21,12 @@ on somebody's network. Unless the settings allow it, an address on this machine 
 its network is refused, and so is a page that ended on one.
 
 **What "ok" means.** FlareSolverr says ``ok`` for every page that is not a check, a
-refusal included. That is kept, and three fields are added for a caller that wants to
+refusal included. That is kept, and four fields are added for a caller that wants to
 know more: ``solution.passed`` when the browser had the site's own page open,
 ``pending`` on a failure when the check was still up at the end, which is what a
-check that waits for a click looks like, and ``wantsPerson`` beside it when that check
-asked for something no browser gives, such as picking a picture.
+check that waits for a click looks like, ``wantsPerson`` beside it when that check
+asked for something no browser gives, such as picking a picture, and ``refusal`` when
+the site showed neither a check nor its page, but turned the browser away.
 """
 
 from __future__ import annotations
@@ -47,10 +48,13 @@ from scraper import (
     Aborted,
     BrowserSolver,
     CdpSolver,
+    Diagnosis,
     RenderedPage,
+    RenderError,
     ScraperError,
     set_browser_slots,
 )
+from scraper.flaresolverr import tell_refusal
 from scraper.utils.address import require_public
 
 from .config import Settings
@@ -67,12 +71,6 @@ MAX_SESSIONS = 64
 _POLL = 0.25
 """How often a request that waits for a browser looks whether it was given up."""
 
-_STILL_A_CHECK = "still a challenge"
-"""The words of a render that ran out of time with the check still on the page.
-
-They are the scraper's, in ``CdpSolver.render``. Its other failure, a selector that
-never appeared, is not a check and must not be reported as one."""
-
 
 class Signal(Protocol):
     """Whatever says that the caller has gone. A ``threading.Event`` is one."""
@@ -86,14 +84,21 @@ class Failure(Exception):
     Args:
         pending: The check of the site was still up when the time ran out.
         wants_person: With *pending*, the product whose check only a person can answer.
+        refusal: What the site said where it turned the browser away.
     """
 
     def __init__(
-        self, message: str, *, pending: bool = False, wants_person: str = ""
+        self,
+        message: str,
+        *,
+        pending: bool = False,
+        wants_person: str = "",
+        refusal: Diagnosis | None = None,
     ) -> None:
         super().__init__(message)
         self.pending = pending
         self.wants_person = wants_person
+        self.refusal = refusal
 
 
 @dataclass
@@ -268,15 +273,24 @@ class Service:
                 return self._page(command, solver, url, proxy, profile, remaining, more)
             except Aborted:
                 raise
-            except ScraperError as error:
+            except RenderError as error:
+                if error.pending:
+                    raise self._still_up(
+                        timeout, error.wants_person, error.refusal
+                    ) from error
                 # Its own words. They name the page and never the proxy's login.
-                if _STILL_A_CHECK in str(error):
-                    asked_for = getattr(error, "wants_person", "")
-                    raise self._still_up(timeout, asked_for) from error
+                raise Failure(str(error), refusal=error.refusal) from error
+            except ScraperError as error:
                 raise Failure(str(error)) from error
 
-    def _still_up(self, timeout: float, wants_person: str) -> Failure:
-        """The failure of a visit that ended with the check still on the page."""
+    def _still_up(
+        self, timeout: float, wants_person: str, refusal: Diagnosis | None = None
+    ) -> Failure:
+        """The failure of a visit that ended with the check still on the page.
+
+        With a *refusal* as well, that page said something besides, as one for too many
+        requests does that has a box to tick on it.
+        """
         said = _timed_out(timeout)
         if wants_person:
             said += (
@@ -285,7 +299,7 @@ class Service:
             )
             if not self.interactive:
                 said += " SOLVER_WINDOW=1 opens a window for that."
-        return Failure(said, pending=True, wants_person=wants_person)
+        return Failure(said, pending=True, wants_person=wants_person, refusal=refusal)
 
     def _pass(
         self,
@@ -314,6 +328,8 @@ class Service:
                 "cookies": _listed(result.cookies, url, result.expires_at),
                 "userAgent": result.user_agent,
                 "passed": result.passed,
+                # The status above is FlareSolverr's constant and says nothing of it.
+                "refusal": told(result.refusal),
             },
         }
 
@@ -397,6 +413,11 @@ def _held(session: _Session | None) -> Iterator[None]:
         return
     with session.lock:
         yield
+
+
+def told(refusal: Diagnosis | None) -> dict[str, Any] | None:
+    """*refusal* as the field of an answer, in the form the scraper's client reads."""
+    return tell_refusal(refusal) if refusal is not None else None
 
 
 def _timed_out(timeout: float) -> str:

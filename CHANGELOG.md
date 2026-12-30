@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **An answer says how the site turned the browser away.** `refusal` is in the solution of a request for the cookies alone, which stays `ok` with status 200 as in FlareSolverr, and beside the message of a failure. It has what helps (`action`), what refused (`layer`) and a few words (`detail`), so that a caller waits after "too many requests" and does not ask again from another address.
+
+### Changed
+
+- **With `SOLVER_WINDOW=1` no window opens where nobody has anything to answer**: too many requests, a blocked address, or a site that is down.
+- `pending` on a page goes by what the scraper says, and no longer by the words of its error.
+
 ## [0.2.0] - 2026-12-30
 
 ### Added

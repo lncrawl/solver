@@ -28,7 +28,7 @@ from scraper import Aborted
 from . import __version__
 from .config import Settings
 from .schemas import Command
-from .service import Failure, Service
+from .service import Failure, Service, told
 
 logger = logging.getLogger(__name__)
 
@@ -104,6 +104,7 @@ def create_app(
                 started,
                 pending=failure.pending,
                 wants_person=failure.wants_person,
+                refusal=told(failure.refusal),
             )
             return JSONResponse(answer, status_code=500)
         except Aborted:
@@ -130,7 +131,12 @@ def _now() -> int:
 
 
 def _failed(
-    message: str, started: int, *, pending: bool = False, wants_person: str = ""
+    message: str,
+    started: int,
+    *,
+    pending: bool = False,
+    wants_person: str = "",
+    refusal: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     return {
         "status": "error",
@@ -138,6 +144,7 @@ def _failed(
         # Not FlareSolverr's. Its own sentence for a timeout is all it has to say these.
         "pending": pending,
         "wantsPerson": wants_person,
+        "refusal": refusal,
         "startTimestamp": started,
         "endTimestamp": _now(),
         "version": __version__,

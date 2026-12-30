@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from helpers import SITE, USER_AGENT, FakeSolver, service_with
-from scraper import SolveResult
+from scraper import Action, Diagnosis, Layer, RenderError, SolveResult
 
 from solver import __version__
 from solver.app import create_app
@@ -85,7 +85,25 @@ class TestAnAnswer:
         assert str(said["message"]).startswith("Error: ")
         assert said["pending"] is False
         assert said["wantsPerson"] == ""
+        assert said["refusal"] is None
         assert "solution" not in said
+
+    def test_a_failure_says_what_the_site_refused(
+        self, client: TestClient, fake: FakeSolver
+    ) -> None:
+        met = Diagnosis(Action.ROTATE, Layer.IP_REPUTATION, "blocked by Cloudflare")
+        fake.error = RenderError("#toc never appeared", refusal=met)
+
+        said = ask(client, waitFor="#toc")
+
+        assert said["http"] == 500
+        assert said["pending"] is False
+        assert said["refusal"] == {
+            "action": "rotate",
+            "layer": 1,
+            "detail": "blocked by Cloudflare",
+            "wantsPerson": "",
+        }
 
     def test_a_check_still_up_says_pending(
         self, client: TestClient, fake: FakeSolver

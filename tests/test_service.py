@@ -6,11 +6,21 @@ from pathlib import Path
 
 import pytest
 from helpers import SITE, USER_AGENT, FakeSolver, service_with
-from scraper import RenderedPage, RenderError, SolveResult, TierUnavailable
+from scraper import (
+    Action,
+    Diagnosis,
+    Layer,
+    RenderedPage,
+    RenderError,
+    SolveResult,
+    TierUnavailable,
+)
 from scraper.browser import StillUp
 
 from solver.schemas import Command
 from solver.service import MAX_SESSIONS, Failure, _proxy_url
+
+LIMIT = Diagnosis(Action.BACKOFF, Layer.BEHAVIOURAL, "rate limited")
 
 
 def get(**fields: object) -> Command:
@@ -61,6 +71,26 @@ class TestAskingForAPass:
 
         assert answer["message"] == "Challenge solved!"
         assert answer["solution"]["passed"] is True
+        assert answer["solution"]["refusal"] is None
+
+    def test_a_site_that_turned_the_browser_away_is_still_ok_and_says_so(
+        self, tmp_path: Path
+    ) -> None:
+        service, fake = service_with(tmp_path)
+        fake.result = SolveResult({}, USER_AGENT, refusal=LIMIT)
+
+        answer = service.handle(get(returnOnlyCookies=True))
+
+        # The first two are FlareSolverr's and mean what they mean there.
+        assert answer["message"] == "Challenge not detected!"
+        assert answer["solution"]["status"] == 200
+        assert answer["solution"]["passed"] is False
+        assert answer["solution"]["refusal"] == {
+            "action": "backoff",
+            "layer": 8,
+            "detail": "rate limited",
+            "wantsPerson": "",
+        }
 
     def test_a_check_still_up_at_the_end_is_a_failure_that_says_pending(
         self, tmp_path: Path
@@ -149,15 +179,15 @@ class TestAskingForAPage:
 
     def test_a_check_that_never_went_is_pending(self, tmp_path: Path) -> None:
         service, fake = service_with(tmp_path)
-        fake.error = RenderError(
-            f"{SITE} did not render after 60s: it was still a challenge"
-        )
+        # Told by the field. The words are the scraper's to change.
+        fake.error = RenderError("in other words", pending=True)
 
-        with pytest.raises(Failure) as raised:
+        with pytest.raises(Failure, match="Timeout after") as raised:
             service.handle(get())
 
         assert raised.value.pending
         assert raised.value.wants_person == ""
+        assert raised.value.refusal is None
 
     def test_a_page_behind_a_check_for_a_person_names_it(self, tmp_path: Path) -> None:
         service, fake = service_with(tmp_path)
@@ -173,13 +203,32 @@ class TestAskingForAPage:
         self, tmp_path: Path
     ) -> None:
         service, fake = service_with(tmp_path)
-        fake.error = RenderError(f"{SITE} did not render after 60s: div never appeared")
+        # The words of a check, in what the error says the page did hold.
+        fake.error = RenderError(
+            f"{SITE} did not render after 60s: div never appeared; it held "
+            "'Life is still a challenge'"
+        )
 
         with pytest.raises(Failure) as raised:
             service.handle(get(waitFor="div"))
 
         assert not raised.value.pending
         assert "never appeared" in str(raised.value)
+        assert raised.value.refusal is None
+
+    @pytest.mark.parametrize("pending", [False, True])
+    def test_a_page_the_site_refused_keeps_what_it_said(
+        self, tmp_path: Path, pending: bool
+    ) -> None:
+        service, fake = service_with(tmp_path)
+        # Both at once: too many requests, with a box to tick on the page.
+        fake.error = RenderError("no page", pending=pending, refusal=LIMIT)
+
+        with pytest.raises(Failure) as raised:
+            service.handle(get(waitFor="div"))
+
+        assert raised.value.pending is pending
+        assert raised.value.refusal == LIMIT
 
 
 class TestWhatMayBeOpened:

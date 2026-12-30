@@ -18,7 +18,8 @@ What it does that FlareSolverr does not:
   from a server, a VPN or a proxy.
 - **It can show the browser to a person.** When the hidden browser does not get through, the
   check is opened in a window that you reach as a web page, for a person to click through.
-- **It says whether a page was a pass.** FlareSolverr answers `ok` for a refusal too.
+- **It says whether a page was a pass, and what the site said instead.** FlareSolverr answers
+  `ok` for a refusal too, such as "too many requests".
 - **It refuses addresses on its own network**, so it cannot be used to read the machine it runs on.
 
 Nothing is solved by a computation and no solving service is called. The browser runs the
@@ -146,15 +147,38 @@ with Scraper(config=config) as scraper:
 `status` is `ok` or `error`. An error comes with HTTP status 500 and a `message` that starts
 with `Error: `, as in FlareSolverr.
 
-Three fields are added to FlareSolverr's:
+Four fields are added to FlareSolverr's:
 
 - **`solution.passed`** is `true` when the browser had the site's own page open. `false` does
   not mean a refusal: it means that only the names of the cookies can say.
+- **`refusal`** says how the site turned the browser away, where it showed neither its page nor a
+  check. It is in the solution of a request for the cookies alone, which is `ok` all the same, and
+  beside the message of an error. It is `null` where there was none. A page that is handed back
+  has its `solution.status` for this.
 - **`pending`** on an error is `true` when the check was still on the page when the time ran
   out. More time does not help. The window may, and so may another address.
 - **`wantsPerson`** on an error names the product whose check was on the page, when it asked for
   something only a person can do, such as picking a picture: `hCaptcha` or `Visit Blocker`, for
   example. It is empty for a check that waits for a click, which is Cloudflare's.
+
+A `refusal` looks like this:
+
+```json
+{ "action": "backoff", "layer": 8, "detail": "rate limited", "wantsPerson": "" }
+```
+
+| `action`   | What helps                                                      |
+| ---------- | --------------------------------------------------------------- |
+| `backoff`  | Asking less often, from the same address.                       |
+| `retry`    | Asking again later. The site is down or busy.                   |
+| `rotate`   | Another address.                                                |
+| `escalate` | A browser that is more like a visitor's. The window may do.     |
+| `refuse`   | Nothing this service has, such as a page that needs an account. |
+
+`layer` is the number of what refused, in the
+[list of lncrawl-scraper](https://github.com/lncrawl/scraper/blob/main/docs/layers.md), or `null`.
+`detail` is a few words for a person, and `wantsPerson` names a product as above, where the page
+of the refusal has a check of it.
 
 ### What differs from FlareSolverr
 
@@ -166,7 +190,7 @@ Three fields are added to FlareSolverr's:
 | A session keeps a browser running                                       | A session keeps a browser profile on disk. Nothing runs between two calls.                                                   |
 | With a session, the proxy of a request is ignored                       | The proxy the session was created with is used. If it has none, that of the request is.                                      |
 | Each cookie has its own domain, flags and end                           | Each has `name`, `value`, `domain`, `path` and `expires`. The domain is the host asked for, and the end is that of the pass. |
-| `solution.status` is always 200                                         | The status the site answered with, where the browser knows it.                                                               |
+| `solution.status` is always 200                                         | The status the site answered with, where the browser knows it. With `returnOnlyCookies` it is 200, and `refusal` says more.  |
 | A proxy with a login                                                    | Refused. Chrome cannot send one, and leaving without it would use another address.                                           |
 
 ## The window for a person
@@ -187,6 +211,9 @@ site has let the browser in, and the request that was waiting is answered with t
 The window is closed on how the site answers, not on a cookie. A site that is not satisfied
 stores the cookie of a pass too, and then shows its check again. The window stays open for
 that, and if the time runs out there the request fails with `pending`.
+
+No window opens where nobody has anything to answer: too many requests, a blocked address, or a
+site that is down. The answer has a [`refusal`](#fields-of-an-answer) then.
 
 Chrome shows a line about an unsupported flag at the top of the window. That is the log the
 service reads the site's answer from, and it can be closed.
