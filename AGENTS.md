@@ -20,10 +20,11 @@ the browsers, the sessions, and the image.
 1. **Built in-house, no paid solving service.** Nothing here calls one.
 2. **FlareSolverr's interface.** `POST /v1` with `cmd`, answered in its shape, so a
    client written for FlareSolverr or Byparr works unchanged. What this service adds is
-   added as extra fields that such a client ignores: `waitFor`, `pending`,
+   added as extra fields that such a client ignores: `waitFor`, `pending`, `wantsPerson`,
    `solution.passed`, and `interactive` and `tick` on the front page.
 3. **Scope: solve and render through the caller's proxy, and a window for a person.**
-   No exit of its own, no picture captchas, no forms (`request.post`).
+   No exit of its own, no forms (`request.post`), and no answer to a picture captcha: it is
+   recognised and left to the person at the window.
 4. **A new repository and image**, `ghcr.io/lncrawl/solver`.
 
 ## What is known to work, and what is not

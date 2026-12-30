@@ -146,12 +146,15 @@ with Scraper(config=config) as scraper:
 `status` is `ok` or `error`. An error comes with HTTP status 500 and a `message` that starts
 with `Error: `, as in FlareSolverr.
 
-Two fields are added to FlareSolverr's:
+Three fields are added to FlareSolverr's:
 
 - **`solution.passed`** is `true` when the browser had the site's own page open. `false` does
   not mean a refusal: it means that only the names of the cookies can say.
 - **`pending`** on an error is `true` when the check was still on the page when the time ran
   out. More time does not help. The window may, and so may another address.
+- **`wantsPerson`** on an error names the product whose check was on the page, when it asked for
+  something only a person can do, such as picking a picture: `hCaptcha` or `Visit Blocker`, for
+  example. It is empty for a check that waits for a click, which is Cloudflare's.
 
 ### What differs from FlareSolverr
 
@@ -168,16 +171,17 @@ Two fields are added to FlareSolverr's:
 
 ## The window for a person
 
-With `SOLVER_WINDOW=1` the service tries the hidden browser first, for up to 45 seconds. If
-the check is still there, it opens the page in a browser window on a display inside the
-container, and that display is a web page:
+With `SOLVER_WINDOW=1` the service tries the hidden browser first, for up to 45 seconds, or 10
+where the check asks for a picture or another thing that only a person can do. If the check is
+still there, it opens the page in a browser window on a display inside the container, and that
+display is a web page:
 
 ```bash
 docker run -d --name solver -e SOLVER_WINDOW=1 \
   -p 127.0.0.1:8191:8191 -p 127.0.0.1:6080:6080 ghcr.io/lncrawl/solver
 ```
 
-Open `http://127.0.0.1:6080` and click through the check. The window closes by itself once the
+Open `http://127.0.0.1:6080` and answer the check. The window closes by itself once the
 site has let the browser in, and the request that was waiting is answered with the pass.
 
 The window is closed on how the site answers, not on a cookie. A site that is not satisfied

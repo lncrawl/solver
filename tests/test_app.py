@@ -84,6 +84,7 @@ class TestAnAnswer:
         assert said["status"] == "error"
         assert str(said["message"]).startswith("Error: ")
         assert said["pending"] is False
+        assert said["wantsPerson"] == ""
         assert "solution" not in said
 
     def test_a_check_still_up_says_pending(
@@ -95,7 +96,21 @@ class TestAnAnswer:
 
         assert said["http"] == 500
         assert said["pending"] is True
+        assert said["wantsPerson"] == ""
         assert "Timeout after" in str(said["message"])
+
+    def test_a_check_for_a_person_says_whose_it_is(
+        self, client: TestClient, fake: FakeSolver
+    ) -> None:
+        fake.result = SolveResult(
+            {}, USER_AGENT, pending=True, wants_person="Visit Blocker"
+        )
+
+        said = ask(client, returnOnlyCookies=True)
+
+        assert said["http"] == 500
+        assert said["pending"] is True
+        assert said["wantsPerson"] == "Visit Blocker"
 
     @pytest.mark.parametrize("body", ["not json", "[1, 2]", '"text"'])
     def test_a_body_that_is_no_command_is_a_failure_and_not_a_crash(

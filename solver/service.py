@@ -21,10 +21,11 @@ on somebody's network. Unless the settings allow it, an address on this machine 
 its network is refused, and so is a page that ended on one.
 
 **What "ok" means.** FlareSolverr says ``ok`` for every page that is not a check, a
-refusal included. That is kept, and two fields are added for a caller that wants to
-know more: ``solution.passed`` when the browser had the site's own page open, and
+refusal included. That is kept, and three fields are added for a caller that wants to
+know more: ``solution.passed`` when the browser had the site's own page open,
 ``pending`` on a failure when the check was still up at the end, which is what a
-check that waits for a click looks like.
+check that waits for a click looks like, and ``wantsPerson`` beside it when that check
+asked for something no browser gives, such as picking a picture.
 """
 
 from __future__ import annotations
@@ -84,11 +85,15 @@ class Failure(Exception):
 
     Args:
         pending: The check of the site was still up when the time ran out.
+        wants_person: With *pending*, the product whose check only a person can answer.
     """
 
-    def __init__(self, message: str, *, pending: bool = False) -> None:
+    def __init__(
+        self, message: str, *, pending: bool = False, wants_person: str = ""
+    ) -> None:
         super().__init__(message)
         self.pending = pending
+        self.wants_person = wants_person
 
 
 @dataclass
@@ -265,9 +270,22 @@ class Service:
                 raise
             except ScraperError as error:
                 # Its own words. They name the page and never the proxy's login.
-                pending = _STILL_A_CHECK in str(error)
-                said = _timed_out(timeout) if pending else str(error)
-                raise Failure(said, pending=pending) from error
+                if _STILL_A_CHECK in str(error):
+                    asked_for = getattr(error, "wants_person", "")
+                    raise self._still_up(timeout, asked_for) from error
+                raise Failure(str(error)) from error
+
+    def _still_up(self, timeout: float, wants_person: str) -> Failure:
+        """The failure of a visit that ended with the check still on the page."""
+        said = _timed_out(timeout)
+        if wants_person:
+            said += (
+                f" The check of {wants_person} asks for something only a person can "
+                "do, such as picking a picture."
+            )
+            if not self.interactive:
+                said += " SOLVER_WINDOW=1 opens a window for that."
+        return Failure(said, pending=True, wants_person=wants_person)
 
     def _pass(
         self,
@@ -282,7 +300,7 @@ class Service:
             url, proxy=proxy, profile_dir=profile, timeout=timeout, **more
         )
         if result.pending and not result.cleared:
-            raise Failure(_timed_out(timeout), pending=True)
+            raise self._still_up(timeout, result.wants_person)
         self.user_agent = result.user_agent or self.user_agent
         return {
             "message": "Challenge solved!"

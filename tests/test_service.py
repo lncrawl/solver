@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from helpers import SITE, USER_AGENT, FakeSolver, service_with
 from scraper import RenderedPage, RenderError, SolveResult, TierUnavailable
+from scraper.browser import StillUp
 
 from solver.schemas import Command
 from solver.service import MAX_SESSIONS, Failure, _proxy_url
@@ -73,6 +74,26 @@ class TestAskingForAPass:
         assert raised.value.pending
         assert "Timeout after 30.0 seconds" in str(raised.value)
 
+    @pytest.mark.parametrize("window", [False, True])
+    def test_a_check_that_wants_a_person_is_named(
+        self, tmp_path: Path, window: bool
+    ) -> None:
+        service, fake = service_with(tmp_path)
+        fake.interactive = window
+        fake.result = SolveResult(
+            {}, USER_AGENT, pending=True, wants_person="Visit Blocker"
+        )
+
+        with pytest.raises(Failure, match="The check of Visit Blocker") as raised:
+            service.handle(get(returnOnlyCookies=True, maxTimeout=30000))
+
+        assert raised.value.pending
+        assert raised.value.wants_person == "Visit Blocker"
+        # In front, where a client of FlareSolverr looks for its sentence.
+        assert str(raised.value).startswith("Error solving the challenge. Timeout")
+        # Advice that would be wrong where the window was there and nobody answered.
+        assert ("SOLVER_WINDOW" in str(raised.value)) is not window
+
     def test_what_the_solver_refuses_is_said_in_its_own_words(
         self, tmp_path: Path
     ) -> None:
@@ -136,6 +157,17 @@ class TestAskingForAPage:
             service.handle(get())
 
         assert raised.value.pending
+        assert raised.value.wants_person == ""
+
+    def test_a_page_behind_a_check_for_a_person_names_it(self, tmp_path: Path) -> None:
+        service, fake = service_with(tmp_path)
+        fake.error = StillUp("hCaptcha").error(SITE, 60)
+
+        with pytest.raises(Failure, match="only a person can do") as raised:
+            service.handle(get())
+
+        assert raised.value.pending
+        assert raised.value.wants_person == "hCaptcha"
 
     def test_a_selector_that_never_appeared_is_not_a_check(
         self, tmp_path: Path

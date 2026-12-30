@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **A failure says when only a person can answer the check.** `wantsPerson` beside `pending` names the product whose page asked for a picture, a puzzle or a button to hold, and is empty for a check that waits for a click.
+
+### Changed
+
+- **With `SOLVER_WINDOW=1` the window opens after ten seconds at such a check**, not 45. It closes by itself after the check of any product, not only Cloudflare's and that of Anubis.
+
 ## [0.1.1] - 2026-12-29
 
 ### Added

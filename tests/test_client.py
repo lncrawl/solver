@@ -16,7 +16,7 @@ import pytest
 import uvicorn
 from helpers import SITE, USER_AGENT, FakeSolver, service_with
 from scraper import FlareSolverrSolver, RenderedPage, RenderError, SolveResult
-from scraper.browser import SolveError
+from scraper.browser import SolveError, StillUp
 
 from solver.app import create_app
 
@@ -84,6 +84,25 @@ def test_a_check_that_waits_for_a_click_reads_as_pending(
 
     assert result.pending
     assert not result.cleared
+
+
+def test_a_check_for_a_person_arrives_with_the_name_of_its_product(
+    endpoint: str, fake: FakeSolver
+) -> None:
+    client = FlareSolverrSolver(endpoint, token="s3cret")
+    fake.result = SolveResult(
+        {}, USER_AGENT, pending=True, wants_person="Visit Blocker"
+    )
+
+    result = client.solve(SITE)
+
+    assert result.pending
+    assert result.wants_person == "Visit Blocker"
+
+    fake.error = StillUp("hCaptcha").error(SITE, 60)
+    with pytest.raises(RenderError, match="the check of hCaptcha") as raised:
+        client.render(SITE)
+    assert raised.value.wants_person == "hCaptcha"
 
 
 def test_a_refusal_of_the_service_is_an_error_with_its_words(

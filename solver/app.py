@@ -99,7 +99,12 @@ def create_app(
         try:
             fields = await work
         except Failure as failure:
-            answer = _failed(str(failure), started, pending=failure.pending)
+            answer = _failed(
+                str(failure),
+                started,
+                pending=failure.pending,
+                wants_person=failure.wants_person,
+            )
             return JSONResponse(answer, status_code=500)
         except Aborted:
             return JSONResponse(_failed("The caller went away.", started), 500)
@@ -124,12 +129,15 @@ def _now() -> int:
     return int(time.time() * 1000)
 
 
-def _failed(message: str, started: int, *, pending: bool = False) -> dict[str, Any]:
+def _failed(
+    message: str, started: int, *, pending: bool = False, wants_person: str = ""
+) -> dict[str, Any]:
     return {
         "status": "error",
         "message": f"Error: {message}",
-        # Not FlareSolverr's. Its own sentence for a timeout is all it has to say this.
+        # Not FlareSolverr's. Its own sentence for a timeout is all it has to say these.
         "pending": pending,
+        "wantsPerson": wants_person,
         "startTimestamp": started,
         "endTimestamp": _now(),
         "version": __version__,
