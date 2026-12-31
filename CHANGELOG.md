@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **A failure says when no browser was sent.** `unavailable` is `true` when there is none, when it does not start and when none was free in time, so that a caller does not take it for the site's answer.
+- `pageStatus` on a failure is the status of a page that never showed the `waitFor`, such as `404`.
+
+### Changed
+
+- **`GET /health` answers 503 with a `message` when no browser can be started**, and Docker marks the container as unhealthy. It said `ok` as long as the service ran.
+- **Needs `lncrawl-scraper` 1.22.1.** A page that never answers is told from a browser that broke.
+
+### Fixed
+
+- **A browser that is missing or does not start is said in a sentence.** The answer was "The solver failed. Its log has the reason."
+
 ## [0.3.0] - 2026-12-30
 
 ### Added

@@ -13,12 +13,15 @@ from scraper import (
     RenderedPage,
     RenderError,
     SolveResult,
+    SolverUnavailable,
     TierUnavailable,
 )
-from scraper.browser import StillUp
+from scraper.browser import SolveError, StillUp
 
+from solver import service as module
+from solver.config import Settings
 from solver.schemas import Command
-from solver.service import MAX_SESSIONS, Failure, _proxy_url
+from solver.service import MAX_SESSIONS, Failure, Service, _proxy_url
 
 LIMIT = Diagnosis(Action.BACKOFF, Layer.BEHAVIOURAL, "rate limited")
 
@@ -454,8 +457,11 @@ class TestWaitingForABrowser:
         first.start()
         assert fake.entered.wait(5)
 
-        with pytest.raises(Failure, match="No browser was free"):
+        with pytest.raises(Failure, match="No browser was free") as raised:
             service.handle(get(maxTimeout=1000))
+        assert raised.value.unavailable
+        # It works, and is busy. Nothing for whoever watches it.
+        assert service.problem() == ""
 
         fake.hold.clear()
         first.join(5)
@@ -516,3 +522,54 @@ def test_a_service_runs_as_many_browsers_as_the_settings_say(tmp_path: Path) -> 
     Service(Settings(data_dir=tmp_path, browsers=3), make=make)
 
     assert len(made) == 3
+
+
+class TestWhetherABrowserCanBeSent:
+    """`/health` said ok, and each request found out for itself that there was none."""
+
+    def test_one_that_is_not_there_is_known_before_it_is_needed(
+        self, tmp_path: Path
+    ) -> None:
+        gone = tmp_path / "chrome"
+        service = Service(Settings(data_dir=tmp_path, chrome=str(gone)))
+
+        assert service.problem() == f"There is no browser at {gone}."
+
+    @pytest.mark.parametrize("found", [[], ["/usr/bin/chromium"]])
+    def test_none_that_was_named_is_looked_for(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, found: list[str]
+    ) -> None:
+        monkeypatch.setattr(module, "find_chromium", lambda: found)
+        service = Service(Settings(data_dir=tmp_path))
+
+        assert bool(service.problem()) is not bool(found)
+
+    def test_one_that_did_not_start_is_not_held_against_it_for_good(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        service, fake = service_with(tmp_path)
+        fake.error = SolverUnavailable("the browser did not answer")
+        with pytest.raises(Failure) as raised:
+            service.handle(get())
+
+        assert raised.value.unavailable
+        assert "did not answer" in service.problem()
+
+        # Nobody sends a request to a service that says it is unwell.
+        monkeypatch.setattr(module, "PROBLEM_LASTS", 0.0)
+        assert service.problem() == ""
+
+    def test_a_page_that_failed_in_one_shows_that_it_started(
+        self, tmp_path: Path
+    ) -> None:
+        service, fake = service_with(tmp_path)
+        for error, problem in (
+            (SolverUnavailable("the browser did not answer"), True),
+            # Broke off, or a host that is not there. Neither says it would start.
+            (SolveError("the browser went away"), True),
+            (RenderError("#toc never appeared"), False),
+        ):
+            fake.error = error
+            with pytest.raises(Failure):
+                service.handle(get())
+            assert bool(service.problem()) is problem

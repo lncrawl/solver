@@ -21,12 +21,19 @@ on somebody's network. Unless the settings allow it, an address on this machine 
 its network is refused, and so is a page that ended on one.
 
 **What "ok" means.** FlareSolverr says ``ok`` for every page that is not a check, a
-refusal included. That is kept, and four fields are added for a caller that wants to
+refusal included. That is kept, and fields are added for a caller that wants to
 know more: ``solution.passed`` when the browser had the site's own page open,
 ``pending`` on a failure when the check was still up at the end, which is what a
 check that waits for a click looks like, ``wantsPerson`` beside it when that check
-asked for something no browser gives, such as picking a picture, and ``refusal`` when
-the site showed neither a check nor its page, but turned the browser away.
+asked for something no browser gives, such as picking a picture, ``refusal`` when
+the site showed neither a check nor its page, but turned the browser away,
+``pageStatus`` for the status of a page that never showed what was waited for, and
+``unavailable`` when no browser was sent, which is this service's fault and not the
+site's.
+
+**Whether it works.** A browser is started for each command and not before, so a service
+without a working one would look fine until somebody needed it. :meth:`Service.problem`
+is what ``GET /health`` answers with.
 """
 
 from __future__ import annotations
@@ -52,6 +59,8 @@ from scraper import (
     RenderedPage,
     RenderError,
     ScraperError,
+    SolverUnavailable,
+    find_chromium,
     set_browser_slots,
 )
 from scraper.flaresolverr import tell_refusal
@@ -67,6 +76,13 @@ DEFAULT_TIMEOUT = 60.0
 
 MAX_SESSIONS = 64
 """How many sessions may exist at once. Each is a browser profile on disk."""
+
+PROBLEM_LASTS = 300.0
+"""Seconds that a browser which did not start is remembered as a problem.
+
+Not until the next one starts. Whatever watches the health sends nothing to a service
+that is unwell, so there would be no next one, and one bad moment would be for good.
+"""
 
 _POLL = 0.25
 """How often a request that waits for a browser looks whether it was given up."""
@@ -85,6 +101,8 @@ class Failure(Exception):
         pending: The check of the site was still up when the time ran out.
         wants_person: With *pending*, the product whose check only a person can answer.
         refusal: What the site said where it turned the browser away.
+        page_status: The status of a page that never showed what was waited for.
+        unavailable: No browser was sent, so nothing is known of the site.
     """
 
     def __init__(
@@ -94,11 +112,15 @@ class Failure(Exception):
         pending: bool = False,
         wants_person: str = "",
         refusal: Diagnosis | None = None,
+        page_status: int = 0,
+        unavailable: bool = False,
     ) -> None:
         super().__init__(message)
         self.pending = pending
         self.wants_person = wants_person
         self.refusal = refusal
+        self.page_status = page_status
+        self.unavailable = unavailable
 
 
 @dataclass
@@ -126,6 +148,9 @@ class Service:
     ) -> None:
         self.settings = settings
         self.user_agent = ""
+        self._chromes = make is None
+        # When a browser last failed to start, and in which words.
+        self._did_not_start: tuple[float, str] | None = None
         self._idle: queue.LifoQueue[BrowserSolver] = queue.LifoQueue()
         self._solvers = [
             (make or self._chrome)() for _ in range(max(1, settings.browsers))
@@ -153,6 +178,22 @@ class Service:
     def interactive(self) -> bool:
         """Whether a person can be shown a window to finish a check in."""
         return any(bool(solver.interactive) for solver in self._solvers)
+
+    def problem(self) -> str:
+        """Why no browser can be sent, in a sentence, or nothing where one can.
+
+        Starts none to find out. That takes seconds and half a gigabyte, and whatever
+        asks this does so every few of them.
+        """
+        chrome = self.settings.chrome
+        if self._chromes and chrome and not shutil.which(chrome):
+            return f"There is no browser at {chrome}."
+        if self._chromes and not chrome and not find_chromium():
+            return "No Chrome or Chromium was found. SOLVER_CHROME names one."
+        failed = self._did_not_start
+        if failed is not None and time.monotonic() - failed[0] < PROBLEM_LASTS:
+            return failed[1]
+        return ""
 
     def close(self) -> None:
         with self._guard:
@@ -269,17 +310,30 @@ class Service:
             logger.info("Opening %s for %.0fs.", host, remaining)
             try:
                 if command.returnOnlyCookies:
-                    return self._pass(solver, url, proxy, profile, remaining, more)
-                return self._page(command, solver, url, proxy, profile, remaining, more)
+                    answer = self._pass(solver, url, proxy, profile, remaining, more)
+                else:
+                    answer = self._page(
+                        command, solver, url, proxy, profile, remaining, more
+                    )
+                self._did_not_start = None
+                return answer
             except Aborted:
                 raise
+            except SolverUnavailable as error:
+                said = f"No browser could be used: {error}."
+                self._did_not_start = (time.monotonic(), said)
+                logger.error("%s", said)
+                raise Failure(said, unavailable=True) from error
             except RenderError as error:
+                self._did_not_start = None
                 if error.pending:
                     raise self._still_up(
                         timeout, error.wants_person, error.refusal
                     ) from error
                 # Its own words. They name the page and never the proxy's login.
-                raise Failure(str(error), refusal=error.refusal) from error
+                raise Failure(
+                    str(error), refusal=error.refusal, page_status=error.status
+                ) from error
             except ScraperError as error:
                 raise Failure(str(error)) from error
 
@@ -398,7 +452,8 @@ class Service:
                 if time.monotonic() >= deadline:
                     raise Failure(
                         "No browser was free in the time the request was given. "
-                        "SOLVER_BROWSERS sets how many run at once."
+                        "SOLVER_BROWSERS sets how many run at once.",
+                        unavailable=True,
                     ) from None
         try:
             yield solver

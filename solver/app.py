@@ -72,8 +72,11 @@ def create_app(
         }
 
     @app.get("/health")
-    def health() -> dict[str, str]:
-        return {"status": "ok"}
+    def health() -> JSONResponse:
+        problem = held.problem()
+        if problem:
+            return JSONResponse({"status": "error", "message": problem}, 503)
+        return JSONResponse({"status": "ok"})
 
     @app.post("/v1")
     async def v1(request: Request) -> JSONResponse:
@@ -105,6 +108,8 @@ def create_app(
                 pending=failure.pending,
                 wants_person=failure.wants_person,
                 refusal=told(failure.refusal),
+                page_status=failure.page_status,
+                unavailable=failure.unavailable,
             )
             return JSONResponse(answer, status_code=500)
         except Aborted:
@@ -137,6 +142,8 @@ def _failed(
     pending: bool = False,
     wants_person: str = "",
     refusal: dict[str, Any] | None = None,
+    page_status: int = 0,
+    unavailable: bool = False,
 ) -> dict[str, Any]:
     return {
         "status": "error",
@@ -145,6 +152,8 @@ def _failed(
         "pending": pending,
         "wantsPerson": wants_person,
         "refusal": refusal,
+        "pageStatus": page_status,
+        "unavailable": unavailable,
         "startTimestamp": started,
         "endTimestamp": _now(),
         "version": __version__,

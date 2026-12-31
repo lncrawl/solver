@@ -6,7 +6,14 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from helpers import SITE, USER_AGENT, FakeSolver, service_with
-from scraper import Action, Diagnosis, Layer, RenderError, SolveResult
+from scraper import (
+    Action,
+    Diagnosis,
+    Layer,
+    RenderError,
+    SolveResult,
+    SolverUnavailable,
+)
 
 from solver import __version__
 from solver.app import create_app
@@ -57,6 +64,24 @@ class TestThePagesThatSayItIsUp:
     def test_health(self, client: TestClient) -> None:
         assert client.get("/health").json() == {"status": "ok"}
 
+    def test_health_says_when_no_browser_starts(
+        self, client: TestClient, fake: FakeSolver
+    ) -> None:
+        fake.error = SolverUnavailable("the browser exited immediately (status 127)")
+        ask(client)
+
+        said = client.get("/health")
+
+        # Docker asks with a client that takes the status for the answer.
+        assert said.status_code == 503
+        assert said.json()["status"] == "error"
+        assert "exited immediately (status 127)" in said.json()["message"]
+
+        fake.error = None
+        ask(client)
+
+        assert client.get("/health").json() == {"status": "ok"}
+
 
 class TestAnAnswer:
     def test_a_page_is_answered_in_the_shape_of_the_interface(
@@ -86,7 +111,31 @@ class TestAnAnswer:
         assert said["pending"] is False
         assert said["wantsPerson"] == ""
         assert said["refusal"] is None
+        assert said["pageStatus"] == 0
+        assert said["unavailable"] is False
         assert "solution" not in said
+
+    def test_a_browser_that_does_not_start_is_a_sentence(
+        self, client: TestClient, fake: FakeSolver
+    ) -> None:
+        fake.error = SolverUnavailable("the browser exited immediately (status 1)")
+
+        said = ask(client)
+
+        assert said["http"] == 500
+        assert said["unavailable"] is True
+        assert "exited immediately (status 1)" in str(said["message"])
+
+    def test_a_page_without_what_was_waited_for_has_its_status(
+        self, client: TestClient, fake: FakeSolver
+    ) -> None:
+        fake.error = RenderError("#toc never appeared", status=404)
+
+        said = ask(client, waitFor="#toc")
+
+        assert said["http"] == 500
+        assert said["pageStatus"] == 404
+        assert said["unavailable"] is False
 
     def test_a_failure_says_what_the_site_refused(
         self, client: TestClient, fake: FakeSolver

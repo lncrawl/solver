@@ -21,8 +21,9 @@ the browsers, the sessions, and the image.
 2. **FlareSolverr's interface.** `POST /v1` with `cmd`, answered in its shape, so a
    client written for FlareSolverr or Byparr works unchanged. What this service adds is
    added as extra fields that such a client ignores: `waitFor`, `pending`, `wantsPerson`,
-   `refusal`, `solution.passed`, `solution.refusal`, and `interactive` and `tick` on the
-   front page. The form of a `refusal` is the scraper's, `tell_refusal`, which has both ends.
+   `refusal`, `pageStatus`, `unavailable`, `solution.passed`, `solution.refusal`, and
+   `interactive` and `tick` on the front page. The form of a `refusal` is the
+   scraper's, `tell_refusal`, which has both ends.
 3. **Scope: solve and render through the caller's proxy, and a window for a person.**
    No exit of its own, no forms (`request.post`), and no answer to a picture captcha: it is
    recognised and left to the person at the window.

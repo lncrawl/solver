@@ -147,7 +147,7 @@ with Scraper(config=config) as scraper:
 `status` is `ok` or `error`. An error comes with HTTP status 500 and a `message` that starts
 with `Error: `, as in FlareSolverr.
 
-Four fields are added to FlareSolverr's:
+These fields are added to FlareSolverr's:
 
 - **`solution.passed`** is `true` when the browser had the site's own page open. `false` does
   not mean a refusal: it means that only the names of the cookies can say.
@@ -160,6 +160,11 @@ Four fields are added to FlareSolverr's:
 - **`wantsPerson`** on an error names the product whose check was on the page, when it asked for
   something only a person can do, such as picking a picture: `hCaptcha` or `Visit Blocker`, for
   example. It is empty for a check that waits for a click, which is Cloudflare's.
+- **`pageStatus`** on an error is the status of a page that opened and never showed the `waitFor`,
+  such as `404`. It is `0` where that is not the reason.
+- **`unavailable`** on an error is `true` when no browser was sent: there is none, it does not
+  start, or none was free in time. It says nothing of the site, and the next request may end the
+  same way.
 
 A `refusal` looks like this:
 
@@ -260,7 +265,9 @@ All of them are environment variables.
 
 `GET /` says what the service is: its version, the browser's User-Agent once a browser has
 answered, and whether it has a window (`interactive`) and presses the box (`tick`).
-`GET /health` answers `{"status": "ok"}`.
+`GET /health` answers `{"status": "ok"}`, or status 503 and a `message` when there is no browser to
+start or the last one did not, for five minutes after that. No browser is started to find out.
+Docker marks the container of the image as `unhealthy` then.
 
 ## Who may reach it
 
