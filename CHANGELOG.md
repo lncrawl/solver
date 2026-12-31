@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **The image can use the graphics card of a Windows computer.** With `--device /dev/dxg -v /usr/lib/wsl:/usr/lib/wsl:ro`, or the same lines in `compose.yml`, Chrome draws WebGL on it. From a VPN address three sites sent the image back to the box without a card and let it in with one. Without a card the image works as before.
+
 ## [0.4.0] - 2026-12-31
 
 ### Added

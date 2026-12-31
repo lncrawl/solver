@@ -31,15 +31,29 @@ the browsers, the sessions, and the image.
 
 ## What is known to work, and what is not
 
-Measured from one VPN address, against three sites that show the box to tick:
+Measured from a VPN address on 2026-12-31, with Chrome 159, against three sites:
 
-- **The image passes**, hidden on all three and in the window on one, and so does the
-  service run on a Windows desktop.
-- **It passes because Mesa draws its WebGL.** Without WebGL, which is how Chrome starts in a
-  container, nothing passed: not the hidden browser, not a driven window, and not a plain
-  window clicked through the display as a person clicks. After each press the site showed
-  "Verifying" and then a new box. `docker/chrome` has the two flags, and neither works
-  without the other, nor without `libegl1` and `libgles2` in the image.
+- **The image passes with a graphics card and not without one.** With the card of the
+  computer (`--device /dev/dxg` and `/usr/lib/wsl`) it passed on all three. With Mesa
+  drawing on the processor (llvmpipe) it passed on none, in runs before and after that, and
+  with SwiftShader on neither of two. Nothing else was changed between the runs.
+- **A newer Mesa does not help.** The image built on Debian trixie, with Mesa 25.0 and LLVM
+  19 for 22.3 and 15, passed on none of the three without a card.
+- **llvmpipe did pass on 2026-12-29**, and 0.1.0, the image of that day, does not anymore. It
+  has the same Chrome and Mesa, so look at the renderer and the site before the code.
+- The failure looks like this: after a press the site shows "Verifying" and then a new box,
+  or, where it shows no box, the check starts over every 14 seconds or so.
+- **Not the cause, though it looks like one:** the check asks for
+  `brunhild.challenges.cloudflare.com`, which has only IPv6 addresses, and gets
+  `ERR_NAME_NOT_RESOLVED`. The Chrome on Windows gets the same and passes. The clock of the
+  container and the protocol of its connections were right as well.
+
+Measured on 2026-12-29:
+
+- **Without any WebGL, which is how Chrome starts in a container, nothing passed**: not the
+  hidden browser, not a driven window, and not a plain window clicked through the display as
+  a person clicks. `docker/chrome` has two flags for it, and neither works without the
+  other, nor without `libegl1` and `libgles2` in the image. A card needs them too.
 - Ruled out as the cause, each by a run: the time zone, a declared mouse, more fonts,
   SwiftShader (`--enable-unsafe-swiftshader`), hidden against a window, an attached
   debugger, the kind of click, and the connection being made by Windows for a browser that
@@ -111,7 +125,7 @@ is tried there.
 9. **Workflows name actions by version tag**, not by commit hash.
 10. **Chrome in the image has WebGL from Mesa.** The two flags in `docker/chrome` and the
     three packages in the `Dockerfile` belong together. Without any one of them the image
-    still starts and answers, and passes no check that shows a box.
+    still starts and answers, and a card that it was given is not used.
 
 ## Workflows and releasing
 

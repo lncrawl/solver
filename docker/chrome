@@ -16,7 +16,18 @@
 #                           passed on a desktop. With SwiftShader, Chrome's own software
 #                           renderer, it was sent back as well. With Mesa's it passed.
 #                           Both flags are needed, and Mesa has to be installed: see the
-#                           Dockerfile.
+#                           Dockerfile. Since 2026-12-31 that is not enough for every
+#                           address: see "What was measured" in the README. The same flags
+#                           let Mesa draw on a graphics card that the container was given.
+
+# The graphics card of a Windows computer, as Docker Desktop hands it over: a device, and
+# the libraries that reach it in a folder of the host. Mesa finds the card by itself once it
+# can load them. Only with both, since a path to nothing helps nobody.
+wsl=/usr/lib/wsl/lib
+if [ -e /dev/dxg ] && [ -e "$wsl/libd3d12.so" ]; then
+    export LD_LIBRARY_PATH="$wsl${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+
 for found in /usr/bin/google-chrome-stable /usr/bin/chromium; do
     if [ -x "$found" ]; then
         exec "$found" --no-sandbox --disable-dev-shm-usage \

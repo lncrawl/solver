@@ -27,33 +27,34 @@ site's check as it does for any visitor.
 
 ## What was measured
 
-Three sites that show the box to tick were tried from one VPN address.
+**From an address that a site doubts, it goes by what draws the browser's WebGL.** Three sites
+were tried from one VPN address on 2026-12-31, with this image and Chrome 159. Only the renderer
+was changed.
 
-| Where the service ran                         | Result                                                                |
-| --------------------------------------------- | --------------------------------------------------------------------- |
-| In this image, hidden browser                 | Passed on all three. The box was pressed once, 13 to 21 seconds.      |
-| In this image, in the window, with one click  | Passed on the one it was tried on, in 21 seconds.                     |
-| On a Windows desktop, with the Chrome it has  | Passed on the two it was tried on, in 18 to 24 seconds.               |
-| In the stock FlareSolverr image               | Not passed on the one it was tried on. Its time ran out at the check. |
+| What drew WebGL in the container              | Result                                                                       |
+| --------------------------------------------- | ---------------------------------------------------------------------------- |
+| The graphics card of the computer             | Passed on all three, in 15 to 26 seconds.                                    |
+| Mesa on the processor, which is the default   | Passed on none. The box came back after every press, or the check began again. |
+| The same with a newer Mesa, 25.0 for 22.3     | Passed on none.                                                              |
+| SwiftShader, Chrome's own software renderer   | Passed on neither of the two it was tried on.                                |
 
-Lightnovel Crawler then read a novel of one of them through the service in the image.
+In the same hour the hidden Chrome of a Windows computer passed on all three from that address.
+So give the container [a graphics card](#give-it-a-graphics-card) where the computer has one.
+Where it has none, use an address that sites do not doubt, or run the service
+[without Docker](#run-it) on a computer that has one.
 
-**The image passes because of how its Chrome draws WebGL, and for no other reason that was
-found.** A container has no graphics card, and Chrome then has no WebGL at all. An earlier
-build of this image was like that, and the same sites sent it back to the box after every
-press, in the hidden browser and in the window alike. These changed nothing: the time zone, a
-mouse, more fonts, the connection being made by a Linux network stack, and SwiftShader, which
-is Chrome's own software renderer. With WebGL drawn by Mesa it passed, with nothing else
-changed. `docker/chrome` has the two flags and the `Dockerfile` the packages.
+**Mesa on the processor did pass two days earlier.** On 2026-12-29 the image passed that way on
+three sites from a VPN address, and a container with no WebGL at all did not. The image of that
+day, 0.1.0, has the same Chrome and the same Mesa, and it no longer passes either. So it was not
+the image that changed. A site can ask more tomorrow, too.
 
-**From a home address the same three sites asked less.** The image passed on all three in 10
-to 12 seconds, and only one of them showed the box. Lightnovel Crawler read the same novel
-through it. A container without Mesa passed there as well, so how WebGL is drawn counted only
-where the site already doubted the address.
+**From a home address the sites asked less.** Also on 2026-12-29, the image passed there on all
+three in 10 to 12 seconds, only one of them showed the box, and a container without WebGL passed
+as well. That was not tried again since.
 
-The click in the window was made at the display of the container, not through the viewer
-page. This is two addresses and three sites. A site can ask more tomorrow, and from another
-address it may refuse outright.
+The click in the window was tried on 2026-12-29 only, with Mesa on the processor, on one site. It
+was made at the display of the container, not through the viewer page. The stock FlareSolverr
+image did not pass on the one site it was tried on that day.
 
 ## Run it
 
@@ -68,6 +69,25 @@ docker compose up -d
 ```
 
 Set `TZ` to the time zone of the address the container leaves by.
+
+### Give it a graphics card
+
+A container has no graphics card unless it is given one. The image then draws WebGL on the
+processor, which some sites send back to the box of their check:
+see [what was measured](#what-was-measured).
+
+With Docker Desktop on Windows, for a card whose Windows driver supports WSL:
+
+```bash
+docker run -d --name solver -p 127.0.0.1:8191:8191 \
+  --device /dev/dxg -v /usr/lib/wsl:/usr/lib/wsl:ro ghcr.io/lncrawl/solver
+```
+
+Both are needed, and the image finds the card by itself. `compose.yml` has the same lines, to be
+uncommented. `--gpus all` is not needed, and by itself it is not enough. Tried with an NVIDIA card.
+
+On Linux with an Intel or AMD card the same should come of `--device /dev/dri` and `--group-add`
+with the group number of `/dev/dri/renderD128`. This was not tried.
 
 The image is tagged `latest` and `X.Y.Z` for a release, and `edge` for main as it is now.
 

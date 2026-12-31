@@ -23,8 +23,10 @@ FROM python:3.12-slim-bookworm
 #
 # Mesa is not for looks either. A container has no graphics card, and Chrome without one has
 # no WebGL. Measured: a site sent such a browser back to the box of its check after every
-# press, and let it in once Mesa drew its WebGL. Named here and not left to come with Xvfb,
-# which brings the renderer and not the two libraries Chrome reaches it through.
+# press, and let it in once Mesa drew its WebGL. Since 2026-12-31 some let it in only where
+# Mesa draws on a graphics card, which docker/chrome uses if the container was given one.
+# Named here and not left to come with Xvfb, which brings the renderer and not the two
+# libraries Chrome reaches it through.
 #
 # Xvfb, x11vnc, noVNC and openbox are the window a person can be shown. They run only
 # with SOLVER_WINDOW=1.

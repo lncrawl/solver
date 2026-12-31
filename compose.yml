@@ -27,4 +27,11 @@ services:
       - SOLVER_TICK=${SOLVER_TICK:-1}
       # How many browsers run at once. Each takes about half a gigabyte.
       - SOLVER_BROWSERS=${SOLVER_BROWSERS:-1}
+    # The graphics card of the computer. From an address that a site doubts, a browser
+    # without one is sent back to the box of its check. See "Give it a graphics card" in
+    # the README. For Docker Desktop on Windows:
+    # devices:
+    #   - /dev/dxg
+    # volumes:
+    #   - /usr/lib/wsl:/usr/lib/wsl:ro
     restart: unless-stopped
