@@ -31,7 +31,7 @@ classifiers = [
 ]
 dependencies = [
   "fastapi>=0.115",
-  "lncrawl-scraper>=1.21.0",
+  "lncrawl-scraper>=1.22.1",
   "pydantic>=2.7",
   "uvicorn>=0.30",
 ]
